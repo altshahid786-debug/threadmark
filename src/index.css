@@ -1,0 +1,210 @@
+@import "tailwindcss";
+
+/* Editorial color tokens — warm paper (#FAF9F6) & deep slate charcoal (#111318) */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#FAF9F6, #111318);
+  --surface: light-dark(#FFFFFF, #181B22);
+  --surface-subtle: light-dark(#F3F1EC, #1F232C);
+  --surface-hover: light-dark(#ECE9E1, #262B36);
+  --ink: light-dark(#17191E, #F3F4F6);
+  --ink-secondary: light-dark(#373C46, #D1D5DB);
+  --muted: light-dark(#565D6A, #A1A9B8);
+  --border: light-dark(#D9D5CC, #2C3240);
+  --border-strong: light-dark(#7C786E, #5B6375);
+
+  /* Functional semantic accents (restrained, never neon) */
+  --amber: light-dark(#9A5B00, #F2B84B);
+  --amber-bg: light-dark(#FEF3C7, #2E2410);
+  --amber-border: light-dark(#E5A93C, #7A5C1F);
+
+  --teal: light-dark(#0F6B66, #4FD1C5);
+  --teal-bg: light-dark(#E6F4F2, #102B2A);
+  --teal-border: light-dark(#2CA6A4, #1E5C59);
+
+  --coral: light-dark(#A62B2B, #F28B82);
+  --coral-bg: light-dark(#FDECEC, #311A1A);
+  --coral-border: light-dark(#DC6868, #7A3535);
+
+  --indigo: light-dark(#3E4C8A, #9AA8E8);
+  --indigo-bg: light-dark(#EDF0FA, #1C223A);
+  --indigo-border: light-dark(#7B88C7, #3E4A7D);
+
+  --accent: light-dark(#17191E, #E5A93C);
+  --accent-ink: light-dark(#FAF9F6, #111318);
+
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Reflect <meta name="color-scheme"> override back to CSS */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--amber-border);
+    outline-offset: 2px;
+  }
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-meta {
+  font-family: var(--font-mono);
+}
+
+/* Accessible skip link */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.55rem 0.9rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 6px;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform 150ms ease;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Subtle custom scrollbars matching surface tokens */
+.pane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.pane-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.pane-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+.pane-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Click-to-highlight pulse animation for exact passage jump */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes passage-pulse {
+    0% {
+      background-color: color-mix(in oklab, var(--amber-border) 55%, transparent);
+      box-shadow: inset 4px 0 0 var(--amber-border);
+    }
+    70% {
+      background-color: var(--amber-bg);
+      box-shadow: inset 4px 0 0 var(--amber-border);
+    }
+    100% {
+      background-color: var(--amber-bg);
+      box-shadow: inset 3px 0 0 var(--amber-border);
+    }
+  }
+  .passage-jump-highlight {
+    animation: passage-pulse 2.2s ease-out forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passage-jump-highlight {
+    background-color: var(--amber-bg);
+    box-shadow: inset 3px 0 0 var(--amber-border);
+  }
+}
+
+/* Inline native <dialog> styling */
+dialog.tm-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  max-height: calc(100svh - 2rem);
+  overflow: auto;
+}
+dialog.tm-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.tm-dialog::backdrop {
+  background: rgba(12, 14, 18, 0.62);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Suppress duplicate native search clear button */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
+
+/* Forced colors support */
+@media (forced-colors: active) {
+  :root {
+    --bg: Canvas;
+    --surface: Canvas;
+    --surface-subtle: Canvas;
+    --ink: CanvasText;
+    --muted: GrayText;
+    --border: ButtonText;
+    --border-strong: ButtonText;
+    --accent: Highlight;
+    --accent-ink: HighlightText;
+  }
+}
+
+/* Print-Ready PDF Brief Stylesheet */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  html, body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-brief {
+    display: block !important;
+  }
+  .print-break-before {
+    break-before: page;
+  }
+  a {
+    color: #111111 !important;
+    text-decoration: underline;
+  }
+}
