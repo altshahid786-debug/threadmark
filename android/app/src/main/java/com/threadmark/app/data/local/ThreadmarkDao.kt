@@ -238,4 +238,20 @@ interface ThreadmarkDao {
 
     @Query("UPDATE sync_tasks SET status = :status, attempts = attempts + 1, lastError = :error WHERE id = :id")
     suspend fun updateTaskStatus(id: String, status: TaskStatus, error: String?)
+
+    // Offline Vault of Online Internet Searches
+    @Query("SELECT * FROM cached_searches ORDER BY lastOpenedAt DESC LIMIT 80")
+    fun observeCachedSearches(): Flow<List<CachedSearchEntity>>
+
+    @Query("SELECT * FROM cached_searches ORDER BY lastOpenedAt DESC LIMIT 80")
+    suspend fun getAllCachedSearches(): List<CachedSearchEntity>
+
+    @Query("SELECT * FROM cached_searches WHERE normalizedQuery = :normalizedQuery LIMIT 1")
+    suspend fun getCachedSearch(normalizedQuery: String): CachedSearchEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCachedSearch(entity: CachedSearchEntity)
+
+    @Query("DELETE FROM cached_searches WHERE normalizedQuery = :normalizedQuery")
+    suspend fun deleteCachedSearch(normalizedQuery: String)
 }

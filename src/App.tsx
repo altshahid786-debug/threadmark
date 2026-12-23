@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   FileText,
+  Globe,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,6 +18,7 @@ import { SourcesPane } from './components/SourcesPane';
 import { ReaderView } from './components/ReaderView';
 import { CompareMatrixView } from './components/CompareMatrixView';
 import { ConflictsGapsView } from './components/ConflictsGapsView';
+import { WebSearchView } from './components/WebSearchView';
 import { BriefPane } from './components/BriefPane';
 import { ChatPane } from './components/ChatPane';
 import {
@@ -27,7 +29,7 @@ import {
 } from './components/Modals';
 import { extractUploadedFileText } from './services/researchEngine';
 
-type CenterTab = 'reader' | 'matrix' | 'conflicts';
+type CenterTab = 'reader' | 'matrix' | 'conflicts' | 'search';
 type RightTab = 'brief' | 'chat';
 type MobileTab = 'sources' | 'reader' | 'brief' | 'chat' | 'conflicts';
 
@@ -42,6 +44,8 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
+  const [hubSearchOpen, setHubSearchOpen] = useState(false);
+  const [webSearchInitialQuery, setWebSearchInitialQuery] = useState('');
   const quickCaptureRef = useRef<HTMLTextAreaElement | null>(null);
 
   const effectiveScheme: 'light' | 'dark' = !ws.state
@@ -204,14 +208,26 @@ export function App() {
         activeProject={ws.activeProject}
         theme={ws.state.settings.theme}
         effectiveScheme={effectiveScheme}
-        onGoHome={() => ws.openProject(null)}
+        onGoHome={() => {
+          ws.openProject(null);
+          setHubSearchOpen(false);
+        }}
         onSelectProject={(id) => {
           ws.openProject(id);
+          setHubSearchOpen(false);
           setCenterTab('reader');
           setRightTab('brief');
           setMobileTab('brief');
         }}
         onOpenPalette={() => setPaletteOpen(true)}
+        onOpenWebSearch={() => {
+          if (ws.activeProject) {
+            setCenterTab('search');
+            setMobileTab('reader');
+          } else {
+            setHubSearchOpen(true);
+          }
+        }}
         onFreshnessCheck={ws.runFreshnessCheck}
         onOpenExport={() => setExportOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -220,17 +236,55 @@ export function App() {
       />
 
       {!ws.activeProject ? (
-        <ProjectHub
-          projects={ws.state.projects}
-          sources={ws.state.sources}
-          onOpenProject={(id) => {
-            ws.openProject(id);
-            setCenterTab('reader');
-            setRightTab('brief');
-            setMobileTab('brief');
-          }}
-          onCreateProject={ws.createProject}
-        />
+        hubSearchOpen ? (
+          <main id="workspace-main" className="max-w-5xl w-full mx-auto flex-1 flex flex-col min-h-0 px-2 sm:px-4 py-4">
+            <div className="px-2 sm:px-4 mb-1">
+              <button
+                type="button"
+                onClick={() => setHubSearchOpen(false)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer hover:underline"
+                style={{ color: 'var(--teal)' }}
+              >
+                <ArrowLeft size={13} aria-hidden="true" />
+                Back to Projects
+              </button>
+            </div>
+            <WebSearchView
+              initialQuery={webSearchInitialQuery}
+              cachedSearches={ws.cachedSearches}
+              existingSources={ws.state.sources}
+              customSearchEndpoint={ws.state.settings.customSearchEndpoint}
+              hasActiveProject={false}
+              onCacheSearch={ws.upsertCachedSearch}
+              onDeleteCachedSearch={ws.deleteCachedSearch}
+              onSaveResultOffline={(res, fullText) => {
+                ws.saveWebResultToProject(res, fullText);
+                setHubSearchOpen(false);
+                setCenterTab('reader');
+                setRightTab('brief');
+                setMobileTab('reader');
+              }}
+              onNotify={ws.notify}
+            />
+          </main>
+        ) : (
+          <ProjectHub
+            projects={ws.state.projects}
+            sources={ws.state.sources}
+            cachedSearches={ws.cachedSearches}
+            onOpenProject={(id) => {
+              ws.openProject(id);
+              setCenterTab('reader');
+              setRightTab('brief');
+              setMobileTab('brief');
+            }}
+            onCreateProject={ws.createProject}
+            onSearchInternet={(q) => {
+              setWebSearchInitialQuery(q);
+              setHubSearchOpen(true);
+            }}
+          />
+        )
       ) : (
         /* 3-Pane Desktop Research Workspace / Bottom-Tab Mobile Layout */
         <main
@@ -333,6 +387,26 @@ export function App() {
                   )}
                   {centerTab === 'conflicts' && <span className="absolute inset-x-2 bottom-0 h-0.5" style={{ background: 'var(--coral-border)' }} />}
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={centerTab === 'search'}
+                  onClick={() => { setCenterTab('search'); setMobileTab('reader'); }}
+                  className="relative inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  style={{ color: centerTab === 'search' ? 'var(--teal)' : 'var(--muted)' }}
+                >
+                  <Globe size={13} aria-hidden="true" />
+                  Web Search
+                  {ws.cachedSearches.length > 0 && (
+                    <span
+                      className="px-1.5 py-0 rounded-full text-[10px] font-mono-meta font-bold"
+                      style={{ background: 'var(--teal-bg)', color: 'var(--teal)' }}
+                    >
+                      {ws.cachedSearches.length}
+                    </span>
+                  )}
+                  {centerTab === 'search' && <span className="absolute inset-x-2 bottom-0 h-0.5" style={{ background: 'var(--teal-border)' }} />}
+                </button>
               </div>
             </div>
 
@@ -385,6 +459,22 @@ export function App() {
                 onResolveConflict={ws.resolveContradiction}
                 onDismissBlindSpot={ws.dismissBlindSpot}
                 onJumpToCitation={(pid) => handleJump(pid, 'conflicts')}
+                onNotify={ws.notify}
+              />
+            )}
+
+            {centerTab === 'search' && (
+              <WebSearchView
+                initialQuery={webSearchInitialQuery}
+                cachedSearches={ws.cachedSearches}
+                existingSources={ws.projectSources}
+                customSearchEndpoint={ws.state.settings.customSearchEndpoint}
+                hasActiveProject={true}
+                onCacheSearch={ws.upsertCachedSearch}
+                onDeleteCachedSearch={ws.deleteCachedSearch}
+                onSaveResultOffline={(res, fullText) => {
+                  ws.saveWebResultToProject(res, fullText);
+                }}
                 onNotify={ws.notify}
               />
             )}

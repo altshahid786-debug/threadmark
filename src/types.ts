@@ -157,6 +157,30 @@ export interface BriefSnapshot {
   label: string;
 }
 
+export type OnlineSearchProvider = 'wikipedia' | 'openalex' | 'hackernews' | 'duckduckgo' | 'custom';
+
+export interface OnlineSearchResult {
+  id: string;
+  title: string;
+  url: string;
+  snippet: string;
+  fullText?: string | null;
+  provider: OnlineSearchProvider;
+  domain: string;
+  credibilityTier: CredibilityTier;
+  publishedDate: string | null;
+  author: string | null;
+}
+
+export interface CachedSearchRecord {
+  normalizedQuery: string;
+  displayQuery: string;
+  results: OnlineSearchResult[];
+  providerSummary: string;
+  searchedAt: string;
+  lastOpenedAt: string;
+}
+
 export interface WorkspaceState {
   projects: Project[];
   sources: Source[];
@@ -167,6 +191,7 @@ export interface WorkspaceState {
   matrices: ComparisonMatrix[];
   chatMessages: ChatMessage[];
   briefSnapshots: Record<string, BriefSnapshot>;
+  cachedSearches?: CachedSearchRecord[];
   activeProjectId: string | null;
   settings: {
     theme: ThemePreference;
@@ -174,6 +199,7 @@ export interface WorkspaceState {
     readerWidth: 'narrow' | 'standard' | 'wide';
     aiEndpoint: string;
     aiApiKey: string;
+    customSearchEndpoint?: string;
   };
 }
 

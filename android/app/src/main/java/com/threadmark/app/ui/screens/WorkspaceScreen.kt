@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -89,6 +90,7 @@ fun WorkspaceScreen(
     onResolveConflict: (String, ConflictResolution) -> Unit,
     onDismissBlindSpot: (String) -> Unit,
     onToggleMatrixBest: (String, String) -> Unit,
+    onOpenWebSearch: () -> Unit,
     onOpenExport: () -> Unit,
     onOpenReaderSettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -126,6 +128,9 @@ fun WorkspaceScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = onOpenWebSearch) {
+                        Icon(Icons.Filled.Language, contentDescription = "Search internet & offline vault", tint = sem.teal)
+                    }
                     IconButton(onClick = onOpenExport) {
                         Icon(Icons.Filled.IosShare, contentDescription = "Export brief")
                     }

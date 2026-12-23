@@ -3,15 +3,18 @@ package com.threadmark.app.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.threadmark.app.config.BrandConfig
 import com.threadmark.app.data.local.AppThemeMode
 import com.threadmark.app.data.local.BlindSpotEntity
 import com.threadmark.app.data.local.BriefBlockEntity
 import com.threadmark.app.data.local.BriefSectionEntity
 import com.threadmark.app.data.local.BriefSnapshotEntity
+import com.threadmark.app.data.local.CachedSearchEntity
 import com.threadmark.app.data.local.ChatMessageEntity
 import com.threadmark.app.data.local.ComparisonMatrixEntity
 import com.threadmark.app.data.local.ConflictResolution
 import com.threadmark.app.data.local.ContradictionEntity
+import com.threadmark.app.data.local.OnlineSearchResultDto
 import com.threadmark.app.data.local.PassageEntity
 import com.threadmark.app.data.local.PendingBriefDiffEntity
 import com.threadmark.app.data.local.ProjectEntity
@@ -22,6 +25,8 @@ import com.threadmark.app.data.local.WorkspaceMode
 import com.threadmark.app.data.preferences.UserPrefs
 import com.threadmark.app.data.preferences.UserSettings
 import com.threadmark.app.data.repository.ResearchRepository
+import com.threadmark.app.domain.OnlineSearchEngine
+import com.threadmark.app.ui.screens.WebSearchMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +75,35 @@ class MainViewModel(
 
     private val _searchResults = MutableStateFlow<List<SearchHitRow>>(emptyList())
     val searchResults: StateFlow<List<SearchHitRow>> = _searchResults.asStateFlow()
+
+    // Live internet search + permanent Room offline cache state
+    private val _webSearchOpen = MutableStateFlow(false)
+    val webSearchOpen: StateFlow<Boolean> = _webSearchOpen.asStateFlow()
+
+    private val _webSearchQuery = MutableStateFlow("")
+    val webSearchQuery: StateFlow<String> = _webSearchQuery.asStateFlow()
+
+    private val _webSearchResults = MutableStateFlow<List<OnlineSearchResultDto>>(emptyList())
+    val webSearchResults: StateFlow<List<OnlineSearchResultDto>> = _webSearchResults.asStateFlow()
+
+    private val _webSearchStatus = MutableStateFlow("")
+    val webSearchStatus: StateFlow<String> = _webSearchStatus.asStateFlow()
+
+    private val _webSearchMode = MutableStateFlow(WebSearchMode.NONE)
+    val webSearchMode: StateFlow<WebSearchMode> = _webSearchMode.asStateFlow()
+
+    private val _webSearchSearchedAt = MutableStateFlow<Long?>(null)
+    val webSearchSearchedAt: StateFlow<Long?> = _webSearchSearchedAt.asStateFlow()
+
+    private val _webSearchLoading = MutableStateFlow(false)
+    val webSearchLoading: StateFlow<Boolean> = _webSearchLoading.asStateFlow()
+
+    private val _isOnline = MutableStateFlow(true)
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    val cachedSearches: StateFlow<List<CachedSearchEntity>> = repo.observeCachedSearches().stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
 
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toast = _toast.asSharedFlow()
@@ -133,6 +167,7 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             repo.ensureSeeded()
+            _isOnline.value = repo.isNetworkAvailable()
         }
     }
 
@@ -337,4 +372,77 @@ class MainViewModel(
     fun setKeepScreenOn(on: Boolean) = viewModelScope.launch { prefs.setKeepScreenOn(on) }
     fun setDynamicColors(on: Boolean) = viewModelScope.launch { prefs.setDynamicColors(on) }
     fun emitToast(msg: String) { _toast.tryEmit(msg) }
+
+    fun openWebSearch(initialQuery: String = "") {
+        _isOnline.value = repo.isNetworkAvailable()
+        _webSearchOpen.value = true
+        if (initialQuery.isNotBlank()) {
+            _webSearchQuery.value = initialQuery
+            runWebSearch(initialQuery, forceLive = false)
+        }
+    }
+
+    fun closeWebSearch() {
+        _webSearchOpen.value = false
+    }
+
+    fun updateWebSearchQuery(q: String) {
+        _webSearchQuery.value = q
+    }
+
+    fun runWebSearch(rawQuery: String, forceLive: Boolean) {
+        val q = rawQuery.trim()
+        if (q.isBlank()) return
+        _webSearchQuery.value = q
+        _isOnline.value = repo.isNetworkAvailable()
+        _webSearchLoading.value = true
+        viewModelScope.launch {
+            try {
+                val out = repo.searchInternetWithCache(q, forceLive)
+                _webSearchResults.value = out.results
+                _webSearchStatus.value = out.providerSummary +
+                    if (out.unavailableProviders.isNotEmpty()) " (unavailable: ${out.unavailableProviders.joinToString(", ")})" else ""
+                _webSearchSearchedAt.value = out.searchedAtMs
+                _webSearchMode.value = when {
+                    out.fromExactCache -> WebSearchMode.CACHED
+                    out.fromFuzzyVault -> WebSearchMode.FUZZY_OFFLINE
+                    else -> WebSearchMode.LIVE
+                }
+                if (out.fromExactCache) {
+                    _toast.tryEmit("Loaded ${out.results.size} saved results from offline vault")
+                } else if (!out.fromFuzzyVault && out.results.isNotEmpty()) {
+                    _toast.tryEmit("Found & cached ${out.results.size} web results offline")
+                }
+            } finally {
+                _webSearchLoading.value = false
+            }
+        }
+    }
+
+    fun openCachedSearch(entity: CachedSearchEntity) {
+        _webSearchQuery.value = entity.displayQuery
+        _webSearchResults.value = OnlineSearchEngine.decodeResults(entity.resultsJson)
+        _webSearchStatus.value = entity.providerSummary
+        _webSearchSearchedAt.value = entity.searchedAt
+        _webSearchMode.value = WebSearchMode.CACHED
+        viewModelScope.launch { repo.touchCachedSearch(entity) }
+    }
+
+    fun deleteCachedSearch(normalizedQuery: String) {
+        viewModelScope.launch {
+            repo.deleteCachedSearch(normalizedQuery)
+            _toast.tryEmit("Removed saved search from offline vault")
+        }
+    }
+
+    fun saveWebResultOffline(result: OnlineSearchResultDto) {
+        val targetProjId = activeProjectId.value ?: BrandConfig.INBOX_PROJECT_ID
+        viewModelScope.launch {
+            val saved = repo.saveOnlineResultOffline(targetProjId, result)
+            _toast.tryEmit(
+                if (saved.fetchStatus.name == "QUEUED_OFFLINE") "Saved offline — full article queued"
+                else "Saved full text offline to project"
+            )
+        }
+    }
 }

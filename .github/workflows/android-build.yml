@@ -40,24 +40,24 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Copy versioned APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/threadmark-v1.0.0-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/threadmark-v1.1.0-debug.apk
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: threadmark-debug-apk
-          path: android/app/build/outputs/apk/debug/threadmark-v1.0.0-debug.apk
+          name: threadmark-v1.1.0-debug-apk
+          path: android/app/build/outputs/apk/debug/threadmark-v1.1.0-debug.apk
           retention-days: 30
 
-      - name: Attach APK to GitHub Release v1.0.0
+      - name: Publish APK to GitHub Release v1.1.0
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release upload v1.0.0 app/build/outputs/apk/debug/threadmark-v1.0.0-debug.apk --clobber
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release upload v1.1.0 app/build/outputs/apk/debug/threadmark-v1.1.0-debug.apk --clobber
           else
-            gh release create v1.0.0 app/build/outputs/apk/debug/threadmark-v1.0.0-debug.apk \
-              --title "Threadmark v1.0.0 — Web & Offline Android Companion" \
-              --notes "Initial release of Threadmark (hosted Web workspace + offline-first Android APK)."
+            gh release create v1.1.0 app/build/outputs/apk/debug/threadmark-v1.1.0-debug.apk \
+              --title "Threadmark v1.1.0 — Live Internet Search & Offline Vault" \
+              --notes "Adds live multi-provider internet search (DuckDuckGo web, Wikipedia, OpenAlex papers, Hacker News), permanent Room v2 offline search vault (MIGRATION_1_2), offline Service Worker for the hosted web app, and 1-tap full-text offline saving."
           fi

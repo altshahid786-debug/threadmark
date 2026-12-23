@@ -558,6 +558,18 @@ export function SettingsModal({
             className="w-full rounded border px-2.5 py-1.5"
             style={{ background: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
           />
+          <label htmlFor="custom-search-url" className="font-semibold block pt-2">
+            Optional Custom Web Search JSON Endpoint (SearXNG)
+          </label>
+          <input
+            id="custom-search-url"
+            type="url"
+            placeholder="https://your-searxng-instance/search?q={q}&format=json"
+            value={settings.customSearchEndpoint || ''}
+            onChange={(e) => onUpdateSettings({ customSearchEndpoint: e.target.value })}
+            className="w-full rounded border px-2.5 py-1.5"
+            style={{ background: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+          />
         </div>
 
         {/* Backup import & Demo reset */}

@@ -21,6 +21,6 @@ val appModule = module {
             .followRedirects(true)
             .build()
     }
-    single { ResearchRepository(androidContext(), get()) }
+    single { ResearchRepository(androidContext(), get(), get()) }
     viewModel { MainViewModel(get(), get(), get()) }
 }

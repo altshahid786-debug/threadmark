@@ -4,12 +4,16 @@
 
 Runs **100% locally in your browser** out of the box (IndexedDB with `localStorage` fallback) — zero signup walls, zero setup friction, and ready to use on Day 1 with two complete demo projects.
 
-- **Live Web App:** https://altshahid786-debug.github.io/threadmark/
-- **Android APK Download (v1.0.0):** https://github.com/altshahid786-debug/threadmark/releases/download/v1.0.0/threadmark-v1.0.0-debug.apk ([All Releases](https://github.com/altshahid786-debug/threadmark/releases))
+- **Live Web App:** https://altshahid786-debug.github.io/threadmark/ (now installable/offline-capable via Service Worker)
+- **Android APK Download (v1.1.0):** https://github.com/altshahid786-debug/threadmark/releases/download/v1.1.0/threadmark-v1.1.0-debug.apk ([All Releases](https://github.com/altshahid786-debug/threadmark/releases))
 
 ---
 
 ## Core Features
+
+- **Live Internet Search + Permanent Offline Search Vault (v1.1.0):**
+  - **Web App:** Search Wikipedia, OpenAlex scholarly papers, Hacker News / live web discussions, and an optional custom SearXNG JSON endpoint straight from the Project Hub, Top Bar **Web** button, or Center Pane **Web Search** tab. Every searched query & snippet is saved automatically in IndexedDB (`cachedSearches`) — repeating a search or going offline loads saved results instantly with zero repeated lookups, plus fuzzy search across all past searches and 1-click full-text offline saving (`Save Offline`). Includes a same-origin Service Worker (`public/sw.js`) so the app itself opens offline after the first visit.
+  - **Android App:** Direct CORS-free live web search across **DuckDuckGo HTML Web Search**, **Wikipedia**, **OpenAlex papers**, and **Hacker News**, persisted permanently inside Room v2 (`cached_searches` with safe `MIGRATION_1_2`) so every searched query works later in Airplane Mode. Tap **Save Offline** on any result to download full readable article text via `CaptureWorker` or Wikipedia extract API.
 
 - **Project Hub & One-Box Starter:** Jump right back in with **Pick Up Where You Left Off** recap cards (concluded findings, source credibility mix, open questions), or type any research question with a Workspace Mode preset (`General`, `Student / Academic`, `Buyer / Comparison`, `Creator / Journalist`).
 - **3-Pane Desktop / 5-Tab Mobile Workspace:**

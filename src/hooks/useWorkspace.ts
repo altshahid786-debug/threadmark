@@ -16,9 +16,11 @@ import {
 } from '../services/researchEngine';
 import type {
   BriefBlock,
+  CachedSearchRecord,
   ConflictResolution,
   CredibilityTier,
   HighlightJumpTarget,
+  OnlineSearchResult,
   Passage,
   Source,
   SourceType,
@@ -935,6 +937,12 @@ export function useWorkspace() {
             blindSpots: [...prev.blindSpots, ...(parsed.blindSpots || [])],
             matrices: [...prev.matrices, ...(parsed.matrices || [])],
             chatMessages: [...prev.chatMessages, ...(parsed.chatMessages || [])],
+            cachedSearches: [
+              ...(prev.cachedSearches || []),
+              ...((parsed.cachedSearches || []).filter(
+                (c) => !(prev.cachedSearches || []).some((e) => e.normalizedQuery === c.normalizedQuery)
+              )),
+            ],
             activeProjectId: incomingProjects[0].id,
           };
         });
@@ -948,6 +956,103 @@ export function useWorkspace() {
     [notify]
   );
 
+  const upsertCachedSearch = useCallback((record: CachedSearchRecord) => {
+    setState((prev) => {
+      if (!prev) return prev;
+      const existing = prev.cachedSearches || [];
+      const rest = existing.filter((c) => c.normalizedQuery !== record.normalizedQuery);
+      return {
+        ...prev,
+        cachedSearches: [record, ...rest].slice(0, 60),
+      };
+    });
+  }, []);
+
+  const deleteCachedSearch = useCallback((normalizedQuery: string) => {
+    setState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        cachedSearches: (prev.cachedSearches || []).filter((c) => c.normalizedQuery !== normalizedQuery),
+      };
+    });
+    notify('Removed saved search from offline vault.');
+  }, [notify]);
+
+  const saveWebResultToProject = useCallback(
+    (result: OnlineSearchResult, fullText: string) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        let targetProjectId = prev.activeProjectId;
+        let nextProjects = prev.projects;
+        let nextSections = prev.briefSections;
+
+        if (!targetProjectId) {
+          const created = createNewProjectFromQuestion(result.title, 'general');
+          targetProjectId = created.project.id;
+          nextProjects = [created.project, ...prev.projects];
+          nextSections = [...prev.briefSections, ...created.sections];
+        }
+
+        const existingUrlMatch = prev.sources.find(
+          (s) =>
+            s.projectId === targetProjectId &&
+            s.url &&
+            s.url.replace(/\/+$/, '').toLowerCase() === result.url.replace(/\/+$/, '').toLowerCase()
+        );
+        if (existingUrlMatch) {
+          setActiveSourceId(existingUrlMatch.id);
+          notify('Source is already saved offline in this project.');
+          return { ...prev, activeProjectId: targetProjectId, projects: nextProjects, briefSections: nextSections };
+        }
+
+        const srcId = uid('src');
+        const cleaned = fullText.trim() || result.snippet;
+        const parsed = parseContentIntoPassages(srcId, cleaned);
+        const now = new Date().toISOString();
+        const newSrc: Source = {
+          id: srcId,
+          projectId: targetProjectId,
+          type: 'article',
+          credibilityTier: result.credibilityTier,
+          title: result.title,
+          author: result.author,
+          url: result.url,
+          publishedDate: result.publishedDate,
+          addedAt: now,
+          fetchStatus: 'offline_cached',
+          readProgress: 0,
+          rawContent: parsed.normalized,
+          passages: parsed.passages,
+          topicGroup: result.provider === 'openalex' ? 'Scholarly Papers' : result.provider === 'wikipedia' ? 'Reference' : 'Web Research',
+        };
+
+        const pSections = nextSections.filter((s) => s.projectId === targetProjectId);
+        const existingPassages = prev.sources
+          .filter((s) => s.projectId === targetProjectId)
+          .flatMap((s) => s.passages);
+        const newDiffs = generatePendingDiffsForSource(newSrc, pSections, existingPassages);
+        const newCons = scanNewContradictions(
+          targetProjectId,
+          [...prev.sources.filter((s) => s.projectId === targetProjectId), newSrc],
+          prev.contradictions
+        );
+        setActiveSourceId(srcId);
+        notify(`Saved "${result.title.slice(0, 42)}" offline.`);
+        return {
+          ...prev,
+          projects: nextProjects,
+          briefSections: nextSections,
+          sources: [newSrc, ...prev.sources],
+          pendingDiffs: [...newDiffs, ...prev.pendingDiffs],
+          contradictions: newCons.length > 0 ? [...prev.contradictions, ...newCons] : prev.contradictions,
+          activeProjectId: targetProjectId,
+        };
+      });
+    },
+    [notify]
+  );
+
   const resetDemoData = useCallback(async () => {
     const fresh = await localWorkspaceRepository.reset();
     setState(fresh);
@@ -955,6 +1060,8 @@ export function useWorkspace() {
     setJumpTarget(null);
     notify('Sample projects restored.');
   }, [notify]);
+
+  const cachedSearches = useMemo(() => state?.cachedSearches || [], [state?.cachedSearches]);
 
   return {
     state,
@@ -973,6 +1080,7 @@ export function useWorkspace() {
     projectMatrix,
     projectMessages,
     passageIndex,
+    cachedSearches,
     openProject,
     createProject,
     setProjectMode,
@@ -1001,6 +1109,9 @@ export function useWorkspace() {
     addMatrixRow,
     addMatrixColumn,
     askSources,
+    upsertCachedSearch,
+    deleteCachedSearch,
+    saveWebResultToProject,
     updateTheme,
     updateSettings,
     importBackupJson,

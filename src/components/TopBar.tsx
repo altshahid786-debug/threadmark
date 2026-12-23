@@ -2,6 +2,7 @@ import {
   Bookmark,
   ChevronDown,
   Download,
+  Globe,
   Home,
   Keyboard,
   Moon,
@@ -21,6 +22,7 @@ interface TopBarProps {
   onGoHome: () => void;
   onSelectProject: (id: string) => void;
   onOpenPalette: () => void;
+  onOpenWebSearch: () => void;
   onFreshnessCheck: () => void;
   onOpenExport: () => void;
   onOpenShortcuts: () => void;
@@ -35,6 +37,7 @@ export function TopBar({
   onGoHome,
   onSelectProject,
   onOpenPalette,
+  onOpenWebSearch,
   onFreshnessCheck,
   onOpenExport,
   onOpenShortcuts,
@@ -132,6 +135,16 @@ export function TopBar({
           aria-label="Open quick search"
         >
           <Search size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onOpenWebSearch}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold cursor-pointer hover:bg-[var(--surface-hover)]"
+          style={{ borderColor: 'var(--teal-border)', background: 'var(--teal-bg)', color: 'var(--teal)' }}
+          aria-label="Search the live internet and offline cache"
+        >
+          <Globe size={13} aria-hidden="true" />
+          <span className="hidden sm:inline">Web</span>
         </button>
 
         {activeProject && (

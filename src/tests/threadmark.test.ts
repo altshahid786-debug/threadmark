@@ -17,6 +17,7 @@ import {
   formatCitation,
   parseAndroidBackupToWorkspace,
 } from '../services/exportEngine';
+import { findOfflineCachedMatches, normalizeSearchQuery } from '../services/onlineSearch';
 
 describe('seedData referential integrity', () => {
   it('ensures every seeded citationId links to a real Passage with matching rawContent offsets', () => {
@@ -179,5 +180,42 @@ describe('exportEngine', () => {
     expect(roundtrip!.project.mode).toBe('buyer');
     expect(roundtrip!.sources).toHaveLength(srcs.length);
     expect(roundtrip!.briefSections).toHaveLength(secs.length);
+  });
+});
+
+describe('onlineSearch offline vault', () => {
+  it('normalizes queries and serves exact and fuzzy cached matches offline', () => {
+    const cached = [
+      {
+        normalizedQuery: 'solid state batteries',
+        displayQuery: 'Solid State Batteries',
+        providerSummary: 'Wikipedia (1)',
+        searchedAt: '2026-12-23T00:00:00Z',
+        lastOpenedAt: '2026-12-23T00:00:00Z',
+        results: [
+          {
+            id: 'wiki-1',
+            title: 'Solid-state battery',
+            url: 'https://en.wikipedia.org/wiki/Solid-state_battery',
+            snippet: 'A solid-state battery uses solid electrodes and a solid electrolyte.',
+            provider: 'wikipedia' as const,
+            domain: 'en.wikipedia.org',
+            credibilityTier: 'news' as const,
+            publishedDate: '2026-11-01',
+            author: 'Wikipedia Contributors',
+          },
+        ],
+      },
+    ];
+
+    expect(normalizeSearchQuery('  Solid   State  Batteries ')).toBe('solid state batteries');
+    const exact = findOfflineCachedMatches('SOLID STATE BATTERIES', cached);
+    expect(exact.exact).not.toBeNull();
+    expect(exact.exact!.results).toHaveLength(1);
+
+    const fuzzy = findOfflineCachedMatches('electrolyte', cached);
+    expect(fuzzy.exact).toBeNull();
+    expect(fuzzy.matchingResults).toHaveLength(1);
+    expect(fuzzy.matchingResults[0].result.title).toBe('Solid-state battery');
   });
 });

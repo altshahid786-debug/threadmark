@@ -94,4 +94,42 @@ class ThreadmarkEngineTest {
         assertEquals(proj.id, restored!!.project.id)
         assertEquals(sources.size, restored.sources.size)
     }
+
+    @Test
+    fun onlineSearchVaultAndParsersWork() {
+        assertEquals("solid state battery", com.threadmark.app.domain.OnlineSearchEngine.normalizeQuery("  Solid   State  Battery "))
+
+        val ddgHref = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle%3Fid%3D7&rut=abc"
+        assertEquals("https://example.com/article?id=7", com.threadmark.app.domain.OnlineSearchEngine.decodeDuckDuckGoHref(ddgHref))
+
+        val abstractJson = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"Solid":[0],"batteries":[1],"store":[2],"more":[3],"energy":[4]}"""
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals(
+            "Solid batteries store more energy",
+            com.threadmark.app.domain.OnlineSearchEngine.reconstructOpenAlexAbstract(abstractJson),
+        )
+
+        val item = com.threadmark.app.data.local.OnlineSearchResultDto(
+            id = "w1",
+            title = "Solid-state electrolyte overview",
+            url = "https://en.wikipedia.org/wiki/Solid-state_battery",
+            snippet = "Ceramic electrolytes improve thermal stability.",
+            provider = com.threadmark.app.data.local.SearchProviderType.WIKIPEDIA,
+            domain = "en.wikipedia.org",
+            credibilityTier = com.threadmark.app.data.local.CredibilityTier.NEWS,
+        )
+        val rec = com.threadmark.app.data.local.CachedSearchEntity(
+            normalizedQuery = "solid state",
+            displayQuery = "Solid state",
+            resultsJson = com.threadmark.app.domain.OnlineSearchEngine.encodeResults(listOf(item)),
+            providerSummary = "Wikipedia (1)",
+            resultCount = 1,
+            searchedAt = 1000L,
+            lastOpenedAt = 1000L,
+        )
+        val hits = com.threadmark.app.domain.OnlineSearchEngine.fuzzySearchVault("thermal", listOf(rec))
+        assertEquals(1, hits.size)
+        assertEquals("w1", hits.first().id)
+    }
 }

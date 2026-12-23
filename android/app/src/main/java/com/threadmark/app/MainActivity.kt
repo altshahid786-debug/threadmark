@@ -42,6 +42,7 @@ import com.threadmark.app.ui.components.ManualPasteSheet
 import com.threadmark.app.ui.components.PendingDiffSheet
 import com.threadmark.app.ui.components.ReaderSettingsSheet
 import com.threadmark.app.ui.screens.HubScreen
+import com.threadmark.app.ui.screens.WebSearchScreen
 import com.threadmark.app.ui.screens.WorkspaceScreen
 import com.threadmark.app.ui.theme.ThreadmarkTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -97,6 +98,15 @@ class MainActivity : ComponentActivity() {
             val peekPassageId by vm.peekPassageId.collectAsState()
             val searchQuery by vm.searchQuery.collectAsState()
             val searchResults by vm.searchResults.collectAsState()
+            val cachedSearches by vm.cachedSearches.collectAsState()
+            val webSearchOpen by vm.webSearchOpen.collectAsState()
+            val webSearchQuery by vm.webSearchQuery.collectAsState()
+            val webSearchResults by vm.webSearchResults.collectAsState()
+            val webSearchStatus by vm.webSearchStatus.collectAsState()
+            val webSearchMode by vm.webSearchMode.collectAsState()
+            val webSearchSearchedAt by vm.webSearchSearchedAt.collectAsState()
+            val webSearchLoading by vm.webSearchLoading.collectAsState()
+            val isOnline by vm.isOnline.collectAsState()
 
             val context = LocalContext.current
             val snackbar = remember { SnackbarHostState() }
@@ -118,14 +128,41 @@ class MainActivity : ComponentActivity() {
             ThreadmarkTheme(mode = settings.appTheme, dynamicColors = settings.dynamicColors) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentProject = activeProject
-                    if (currentProject == null) {
+                    if (webSearchOpen) {
+                        val savedUrls = remember(allSources, projectSources, currentProject) {
+                            (if (currentProject != null) projectSources else allSources)
+                                .mapNotNull { it.canonicalUrl?.trimEnd('/')?.lowercase() }
+                                .toSet()
+                        }
+                        WebSearchScreen(
+                            query = webSearchQuery,
+                            results = webSearchResults,
+                            cachedSearches = cachedSearches,
+                            savedUrls = savedUrls,
+                            statusText = webSearchStatus,
+                            mode = webSearchMode,
+                            searchedAtMs = webSearchSearchedAt,
+                            isLoading = webSearchLoading,
+                            isOnline = isOnline,
+                            targetProjectTitle = currentProject?.title,
+                            onQueryChange = vm::updateWebSearchQuery,
+                            onSearch = vm::runWebSearch,
+                            onOpenCached = vm::openCachedSearch,
+                            onDeleteCached = vm::deleteCachedSearch,
+                            onSaveOffline = vm::saveWebResultOffline,
+                            onOpenUrl = { url -> openExternalUrl(url) },
+                            onBack = vm::closeWebSearch,
+                        )
+                    } else if (currentProject == null) {
                         HubScreen(
                             projects = projects,
                             allSources = allSources,
+                            cachedSearchCount = cachedSearches.size,
                             searchQuery = searchQuery,
                             searchResults = searchResults,
                             onSearchChange = vm::updateSearch,
                             onOpenSearchHit = vm::openSearchHit,
+                            onOpenWebSearch = { q -> vm.openWebSearch(q) },
                             onOpenProject = vm::openProject,
                             onCreateProject = vm::createProject,
                             onOpenSettings = { showAppSettings = true },
@@ -170,6 +207,7 @@ class MainActivity : ComponentActivity() {
                             onResolveConflict = vm::resolveConflict,
                             onDismissBlindSpot = vm::dismissBlindSpot,
                             onToggleMatrixBest = vm::toggleMatrixBest,
+                            onOpenWebSearch = { vm.openWebSearch("") },
                             onOpenExport = { showExport = true },
                             onOpenReaderSettings = { showReaderSettings = true },
                             onOpenAppSettings = { showAppSettings = true },
@@ -328,11 +366,13 @@ class MainActivity : ComponentActivity() {
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
-    private fun openWebCompanion() {
+    private fun openWebCompanion() = openExternalUrl(BrandConfig.WEB_COMPANION_URL)
+
+    private fun openExternalUrl(url: String) {
         runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BrandConfig.WEB_COMPANION_URL)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
-            vm.emitToast("No browser available to open web companion")
+            vm.emitToast("No browser available to open link")
         }
     }
 }

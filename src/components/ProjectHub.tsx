@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckCircle2,
   FileText,
+  Globe,
+  HardDrive,
   HelpCircle,
   Plus,
   ShoppingBag,
@@ -11,13 +13,15 @@ import {
   Video,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config';
-import type { Project, Source, WorkspaceMode } from '../types';
+import type { CachedSearchRecord, Project, Source, WorkspaceMode } from '../types';
 
 interface ProjectHubProps {
   projects: Project[];
   sources: Source[];
+  cachedSearches: CachedSearchRecord[];
   onOpenProject: (id: string) => void;
   onCreateProject: (question: string, mode: WorkspaceMode) => void;
+  onSearchInternet: (query: string) => void;
 }
 
 const MODE_ICON: Record<WorkspaceMode, React.ReactNode> = {
@@ -30,8 +34,10 @@ const MODE_ICON: Record<WorkspaceMode, React.ReactNode> = {
 export function ProjectHub({
   projects,
   sources,
+  cachedSearches,
   onOpenProject,
   onCreateProject,
+  onSearchInternet,
 }: ProjectHubProps) {
   const [question, setQuestion] = useState('');
   const [mode, setMode] = useState<WorkspaceMode>('general');
@@ -57,8 +63,7 @@ export function ProjectHub({
           What are you trying to figure out?
         </h1>
         <p className="text-sm sm:text-base mb-6" style={{ color: 'var(--muted)' }}>
-          Start a research space in seconds. Drop links, PDFs, notes, or transcripts — leave with a
-          verified brief, not 20 forgotten tabs.
+          Search the live internet once — every result and saved article stays permanently readable offline.
         </p>
 
         <form
@@ -69,15 +74,24 @@ export function ProjectHub({
           <label htmlFor="hub-starter-input" className="sr-only">
             Enter your research question
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
             <input
               id="hub-starter-input"
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder='e.g. "Solid-state vs lithium-ion EV batteries" or "Best headphones under ₹15,000"'
-              className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm sm:text-base outline-none"
+              className="flex-1 min-w-[180px] bg-transparent px-3 py-2.5 text-sm sm:text-base outline-none"
             />
+            <button
+              type="button"
+              onClick={() => onSearchInternet(question)}
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
+              style={{ borderColor: 'var(--teal-border)', background: 'var(--teal-bg)', color: 'var(--teal)' }}
+            >
+              <Globe size={15} aria-hidden="true" />
+              <span>Search Web</span>
+            </button>
             <button
               type="submit"
               disabled={!question.trim()}
@@ -118,6 +132,26 @@ export function ProjectHub({
             })}
           </div>
         </form>
+
+        {cachedSearches.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+            <span className="inline-flex items-center gap-1 font-mono-meta text-[11px]" style={{ color: 'var(--muted)' }}>
+              <HardDrive size={12} aria-hidden="true" />
+              Cached offline:
+            </span>
+            {cachedSearches.slice(0, 5).map((rec) => (
+              <button
+                key={rec.normalizedQuery}
+                type="button"
+                onClick={() => onSearchInternet(rec.displayQuery)}
+                className="px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--surface-hover)]"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+              >
+                {rec.displayQuery} ({rec.results.length})
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Pick Up Where You Left Off Cards */}

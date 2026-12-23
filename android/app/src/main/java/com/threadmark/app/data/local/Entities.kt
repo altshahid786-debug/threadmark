@@ -389,3 +389,32 @@ data class SnapshotBlockDto(
     val citationIdsJson: String,
     val lockedByUser: Boolean,
 )
+
+@Serializable
+enum class SearchProviderType { WEB, WIKIPEDIA, OPENALEX, HACKERNEWS }
+
+@Serializable
+data class OnlineSearchResultDto(
+    val id: String,
+    val title: String,
+    val url: String,
+    val snippet: String,
+    val fullText: String? = null,
+    val provider: SearchProviderType,
+    val domain: String,
+    val credibilityTier: CredibilityTier,
+    val publishedDateMs: Long? = null,
+    val author: String? = null,
+)
+
+@Serializable
+@Entity(tableName = "cached_searches")
+data class CachedSearchEntity(
+    @PrimaryKey val normalizedQuery: String,
+    val displayQuery: String,
+    val resultsJson: String,
+    val providerSummary: String,
+    val resultCount: Int,
+    val searchedAt: Long,
+    val lastOpenedAt: Long,
+)

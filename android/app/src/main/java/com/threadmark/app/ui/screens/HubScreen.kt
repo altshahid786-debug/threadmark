@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -31,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -63,10 +65,12 @@ import com.threadmark.app.ui.theme.LocalSemanticColors
 fun HubScreen(
     projects: List<ProjectEntity>,
     allSources: List<SourceEntity>,
+    cachedSearchCount: Int,
     searchQuery: String,
     searchResults: List<SearchHitRow>,
     onSearchChange: (String) -> Unit,
     onOpenSearchHit: (SearchHitRow) -> Unit,
+    onOpenWebSearch: (String) -> Unit,
     onOpenProject: (String) -> Unit,
     onCreateProject: (String, WorkspaceMode) -> Unit,
     onOpenSettings: () -> Unit,
@@ -91,6 +95,9 @@ fun HubScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { onOpenWebSearch(searchQuery) }) {
+                        Icon(Icons.Filled.Language, contentDescription = "Search internet & offline vault", tint = sem.teal)
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = sem.ink)
                     }
@@ -105,17 +112,34 @@ fun HubScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Global FTS5 Offline Search
+            // Global FTS5 Offline Search + Live Web Search Launcher
             item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    placeholder = { Text("Search all offline sources, quotes & notes…") },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        placeholder = { Text("Search offline sources, or search the web…") },
+                    )
+                    OutlinedButton(
+                        onClick = { onOpenWebSearch(searchQuery) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.Language, contentDescription = null, tint = sem.teal, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            if (searchQuery.isNotBlank()) "Search live internet for \"$searchQuery\""
+                            else if (cachedSearchCount > 0) "Search Internet & Offline Vault ($cachedSearchCount saved)"
+                            else "Search the Whole Internet (Cached Offline)",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = sem.teal,
+                        )
+                    }
+                }
             }
 
             if (searchQuery.isNotBlank()) {

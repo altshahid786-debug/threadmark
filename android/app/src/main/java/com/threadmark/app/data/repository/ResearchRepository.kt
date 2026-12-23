@@ -13,6 +13,7 @@ import com.threadmark.app.data.local.BlindSpotEntity
 import com.threadmark.app.data.local.BriefBlockEntity
 import com.threadmark.app.data.local.BriefSectionEntity
 import com.threadmark.app.data.local.BriefSnapshotEntity
+import com.threadmark.app.data.local.CachedSearchEntity
 import com.threadmark.app.data.local.ChatMessageEntity
 import com.threadmark.app.data.local.ComparisonMatrixEntity
 import com.threadmark.app.data.local.ConflictResolution
@@ -21,9 +22,11 @@ import com.threadmark.app.data.local.FetchStatus
 import com.threadmark.app.data.local.MatrixCellDto
 import com.threadmark.app.data.local.MatrixEntityDto
 import com.threadmark.app.data.local.MatrixRowDto
+import com.threadmark.app.data.local.OnlineSearchResultDto
 import com.threadmark.app.data.local.PassageEntity
 import com.threadmark.app.data.local.ProjectEntity
 import com.threadmark.app.data.local.SearchHitRow
+import com.threadmark.app.data.local.SearchProviderType
 import com.threadmark.app.data.local.SeedData
 import com.threadmark.app.data.local.SnapshotBlockDto
 import com.threadmark.app.data.local.SnapshotPayloadDto
@@ -37,6 +40,7 @@ import com.threadmark.app.data.local.TaskType
 import com.threadmark.app.data.local.ThreadmarkDao
 import com.threadmark.app.data.local.WorkspaceMode
 import com.threadmark.app.domain.ExportEngine
+import com.threadmark.app.domain.OnlineSearchEngine
 import com.threadmark.app.domain.UrlAndTextEngine
 import com.threadmark.app.worker.CaptureWorker
 import kotlinx.coroutines.Dispatchers
@@ -44,12 +48,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import java.io.File
 import java.net.URI
 
 class ResearchRepository(
     private val context: Context,
     private val dao: ThreadmarkDao,
+    private val okHttp: OkHttpClient,
 ) {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
@@ -438,5 +444,153 @@ class ResearchRepository(
         dao.upsertBriefSections(payload.sections)
         dao.upsertBriefBlocks(payload.blocks)
         payload.project.id
+    }
+
+    // ---- Online Internet Search + Permanent Room Offline Vault ----
+    fun observeCachedSearches(): Flow<List<CachedSearchEntity>> = dao.observeCachedSearches()
+
+    fun isNetworkAvailable(): Boolean = OnlineSearchEngine.isNetworkAvailable(context)
+
+    data class SearchOutcome(
+        val results: List<OnlineSearchResultDto>,
+        val providerSummary: String,
+        val fromExactCache: Boolean,
+        val fromFuzzyVault: Boolean,
+        val searchedAtMs: Long?,
+        val unavailableProviders: List<String>,
+    )
+
+    suspend fun searchInternetWithCache(query: String, forceLive: Boolean): SearchOutcome = withContext(Dispatchers.IO) {
+        val cleaned = query.trim()
+        val norm = OnlineSearchEngine.normalizeQuery(cleaned)
+        if (norm.isBlank()) {
+            return@withContext SearchOutcome(emptyList(), "", false, false, null, emptyList())
+        }
+        val now = System.currentTimeMillis()
+        val cached = dao.getCachedSearch(norm)
+        if (cached != null && !forceLive) {
+            dao.upsertCachedSearch(cached.copy(lastOpenedAt = now))
+            return@withContext SearchOutcome(
+                results = OnlineSearchEngine.decodeResults(cached.resultsJson),
+                providerSummary = cached.providerSummary,
+                fromExactCache = true,
+                fromFuzzyVault = false,
+                searchedAtMs = cached.searchedAt,
+                unavailableProviders = emptyList(),
+            )
+        }
+
+        if (!isNetworkAvailable()) {
+            val allCached = dao.getAllCachedSearches()
+            val fuzzy = OnlineSearchEngine.fuzzySearchVault(cleaned, allCached)
+            return@withContext SearchOutcome(
+                results = fuzzy,
+                providerSummary = if (fuzzy.isNotEmpty()) "${fuzzy.size} match(es) from saved offline searches"
+                else "Offline — connect once to cache this query.",
+                fromExactCache = false,
+                fromFuzzyVault = true,
+                searchedAtMs = allCached.firstOrNull()?.searchedAt,
+                unavailableProviders = emptyList(),
+            )
+        }
+
+        val live = OnlineSearchEngine.searchLiveInternet(okHttp, cleaned)
+        if (live.results.isNotEmpty()) {
+            dao.upsertCachedSearch(
+                CachedSearchEntity(
+                    normalizedQuery = norm,
+                    displayQuery = cleaned,
+                    resultsJson = OnlineSearchEngine.encodeResults(live.results),
+                    providerSummary = live.providerSummary,
+                    resultCount = live.results.size,
+                    searchedAt = now,
+                    lastOpenedAt = now,
+                )
+            )
+            return@withContext SearchOutcome(
+                results = live.results,
+                providerSummary = live.providerSummary,
+                fromExactCache = false,
+                fromFuzzyVault = false,
+                searchedAtMs = now,
+                unavailableProviders = live.unavailableProviders,
+            )
+        }
+
+        // Fall back to fuzzy vault if live providers failed or were rate-limited
+        val fuzzy = OnlineSearchEngine.fuzzySearchVault(cleaned, dao.getAllCachedSearches())
+        SearchOutcome(
+            results = fuzzy,
+            providerSummary = if (fuzzy.isNotEmpty()) "Live search unreachable — showing cached matches"
+            else "No live hits (${live.unavailableProviders.joinToString(", ").ifBlank { "empty" }})",
+            fromExactCache = false,
+            fromFuzzyVault = fuzzy.isNotEmpty(),
+            searchedAtMs = cached?.searchedAt,
+            unavailableProviders = live.unavailableProviders,
+        )
+    }
+
+    suspend fun touchCachedSearch(entity: CachedSearchEntity) = withContext(Dispatchers.IO) {
+        dao.upsertCachedSearch(entity.copy(lastOpenedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteCachedSearch(normalizedQuery: String) = withContext(Dispatchers.IO) {
+        dao.deleteCachedSearch(normalizedQuery)
+    }
+
+    suspend fun saveOnlineResultOffline(projectId: String, result: OnlineSearchResultDto): SourceEntity = withContext(Dispatchers.IO) {
+        val canonical = UrlAndTextEngine.canonicalizeUrl(result.url) ?: result.url
+        dao.findSourceByCanonicalUrl(canonical)?.let { return@withContext it }
+
+        val fullText = when {
+            !result.fullText.isNullOrBlank() && result.fullText.length > 80 -> result.fullText
+            result.provider == SearchProviderType.WIKIPEDIA && isNetworkAvailable() ->
+                OnlineSearchEngine.fetchWikipediaExtract(okHttp, result.title) ?: result.snippet
+            else -> null
+        }
+
+        if (fullText != null) {
+            val now = System.currentTimeMillis()
+            val srcId = UrlAndTextEngine.newId("src")
+            val source = SourceEntity(
+                id = srcId,
+                projectId = projectId,
+                type = SourceType.ARTICLE,
+                credibilityTier = result.credibilityTier,
+                title = result.title,
+                author = result.author,
+                canonicalUrl = canonical,
+                publishedDate = result.publishedDateMs,
+                addedAt = now,
+                fetchStatus = FetchStatus.OFFLINE_READY,
+                fetchErrorReason = null,
+                localSnapshotPath = null,
+                thumbnailPath = null,
+                cachedSizeBytes = fullText.toByteArray().size.toLong(),
+                readProgress = 0f,
+                lastScrollPassageId = null,
+                lastScrollOffsetPx = 0,
+                contentHash = fullText.hashCode().toString(),
+                themeGroup = when (result.provider) {
+                    SearchProviderType.OPENALEX -> "Scholarly Papers"
+                    SearchProviderType.WIKIPEDIA -> "Reference"
+                    else -> "Web Research"
+                },
+            )
+            dao.upsertSource(source)
+            val passages = UrlAndTextEngine.parseIntoPassages(srcId, fullText)
+            dao.upsertPassages(passages)
+            val sections = dao.getBriefSections(projectId)
+            dao.upsertPendingDiffs(UrlAndTextEngine.buildDiffsForNewSource(source, passages, sections))
+            return@withContext source
+        }
+
+        // For arbitrary web articles, save immediately offline & enqueue CaptureWorker for full readability download
+        captureSource(
+            projectId = projectId,
+            rawInput = canonical,
+            titleOverride = result.title,
+            note = result.snippet,
+        )
     }
 }

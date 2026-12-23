@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,9 @@ import kotlinx.coroutines.launch
         ComparisonMatrixEntity::class,
         ChatMessageEntity::class,
         SyncTaskEntity::class,
+        CachedSearchEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(EnumConverters::class)
@@ -35,6 +37,25 @@ abstract class ThreadmarkDatabase : RoomDatabase() {
 
     companion object {
         private const val DB_NAME = "threadmark_offline.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_searches` (
+                        `normalizedQuery` TEXT NOT NULL,
+                        `displayQuery` TEXT NOT NULL,
+                        `resultsJson` TEXT NOT NULL,
+                        `providerSummary` TEXT NOT NULL,
+                        `resultCount` INTEGER NOT NULL,
+                        `searchedAt` INTEGER NOT NULL,
+                        `lastOpenedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`normalizedQuery`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun create(context: Context): ThreadmarkDatabase {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -56,6 +77,7 @@ abstract class ThreadmarkDatabase : RoomDatabase() {
             }
 
             instance = Room.databaseBuilder(context.applicationContext, ThreadmarkDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(callback)
                 .fallbackToDestructiveMigration()
                 .build()
