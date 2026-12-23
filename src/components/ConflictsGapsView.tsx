@@ -2,15 +2,18 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  Clock,
   Copy,
   EyeOff,
   Scale,
   Search,
 } from 'lucide-react';
-import { useState } from 'react';
-import type { BlindSpot, ConflictResolution, Contradiction, Passage, Source } from '../types';
+import { useMemo, useState } from 'react';
+import type { BlindSpot, ConflictResolution, Contradiction, Passage, Source, WorkspaceMode } from '../types';
 
 interface ConflictsGapsViewProps {
+  mode?: WorkspaceMode;
+  sources?: Source[];
   contradictions: Contradiction[];
   blindSpots: BlindSpot[];
   passageIndex: Map<string, { passage: Passage; source: Source; sourceNumber: number }>;
@@ -29,6 +32,8 @@ const RES_LABEL: Record<ConflictResolution, string> = {
 };
 
 export function ConflictsGapsView({
+  mode = 'general',
+  sources = [],
   contradictions,
   blindSpots,
   passageIndex,
@@ -38,6 +43,51 @@ export function ConflictsGapsView({
   onNotify,
 }: ConflictsGapsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const timelineItems = useMemo(() => {
+    if (mode !== 'creator') return [];
+    const items: Array<{
+      id: string;
+      dateLabel: string;
+      sortKey: string;
+      sourceTitle: string;
+      credibility: Source['credibilityTier'];
+      excerpt: string;
+      timestamp: string | null;
+      passageId: string | null;
+    }> = [];
+    for (const src of sources) {
+      const sortKey = src.publishedDate || src.addedAt.slice(0, 10);
+      const dateLabel = src.publishedDate ? src.publishedDate.slice(0, 10) : `Added ${src.addedAt.slice(0, 10)}`;
+      const tsPassages = src.passages.filter((p) => p.timestamp || p.isStarred);
+      if (tsPassages.length > 0) {
+        tsPassages.slice(0, 3).forEach((p) => {
+          items.push({
+            id: `${src.id}-${p.id}`,
+            dateLabel,
+            sortKey,
+            sourceTitle: src.title,
+            credibility: src.credibilityTier,
+            excerpt: p.text,
+            timestamp: p.timestamp,
+            passageId: p.id,
+          });
+        });
+      } else {
+        items.push({
+          id: src.id,
+          dateLabel,
+          sortKey,
+          sourceTitle: src.title,
+          credibility: src.credibilityTier,
+          excerpt: src.passages[0]?.text || 'Source metadata saved — paste text to anchor quotes.',
+          timestamp: null,
+          passageId: src.passages[0]?.id || null,
+        });
+      }
+    }
+    return items.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  }, [mode, sources]);
 
   const handleCopyQuery = async (id: string, query: string) => {
     try {
@@ -52,6 +102,76 @@ export function ConflictsGapsView({
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pane-scroll p-4 sm:p-6 space-y-8">
+      {/* Creator Mode Chronological Timeline View */}
+      {mode === 'creator' && (
+        <section aria-label="Creator chronological timeline">
+          <div className="mb-4">
+            <p className="font-mono-meta text-[11px] uppercase tracking-wider font-semibold flex items-center gap-1.5" style={{ color: 'var(--teal)' }}>
+              <Clock size={13} aria-hidden="true" />
+              Creator Timeline Builder
+            </p>
+            <h2 className="font-serif-editorial text-2xl font-medium">
+              Chronological Beats & Fact-Check Pills
+            </h2>
+          </div>
+          {timelineItems.length === 0 ? (
+            <div className="p-5 rounded-xl border text-sm" style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+              Add dated articles or timestamped transcripts to assemble a script-ready timeline.
+            </div>
+          ) : (
+            <ol className="space-y-3 border-l-2 pl-4" style={{ borderColor: 'var(--teal-border)' }}>
+              {timelineItems.map((item) => {
+                const statusLabel =
+                  item.credibility === 'primary' || item.credibility === 'official_docs'
+                    ? 'Verified'
+                    : item.credibility === 'commercial' || item.credibility === 'unknown'
+                      ? 'Needs Source'
+                      : 'Cross-Check';
+                const statusColor =
+                  statusLabel === 'Verified' ? 'var(--teal)' : statusLabel === 'Needs Source' ? 'var(--coral)' : 'var(--amber)';
+                const statusBg =
+                  statusLabel === 'Verified' ? 'var(--teal-bg)' : statusLabel === 'Needs Source' ? 'var(--coral-bg)' : 'var(--amber-bg)';
+                return (
+                  <li
+                    key={item.id}
+                    className="p-3.5 rounded-xl border space-y-1.5"
+                    style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono-meta text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                        {item.dateLabel}
+                        {item.timestamp ? ` · [${item.timestamp}]` : ''}
+                      </span>
+                      <span
+                        className="px-2 py-0.5 rounded text-[10.5px] font-mono-meta font-semibold"
+                        style={{ background: statusBg, color: statusColor }}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold">{item.sourceTitle}</div>
+                    <p className="font-serif-editorial italic text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+                      &ldquo;{item.excerpt}&rdquo;
+                    </p>
+                    {item.passageId && (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToCitation(item.passageId!)}
+                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold cursor-pointer hover:underline"
+                        style={{ color: 'var(--teal)' }}
+                      >
+                        Jump to passage
+                        <ArrowUpRight size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      )}
+
       {/* Side-by-side Contradiction Cards */}
       <section aria-label="Contradictions between sources">
         <div className="mb-4">

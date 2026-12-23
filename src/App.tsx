@@ -377,6 +377,8 @@ export function App() {
 
             {centerTab === 'conflicts' && (
               <ConflictsGapsView
+                mode={ws.activeProject.mode}
+                sources={ws.projectSources}
                 contradictions={ws.projectContradictions}
                 blindSpots={ws.projectBlindSpots}
                 passageIndex={ws.passageIndex}

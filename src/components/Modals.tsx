@@ -7,6 +7,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Smartphone,
   Upload,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import type {
   WorkspaceState,
 } from '../types';
 import {
+  buildAndroidBackupJson,
   buildMarkdownExport,
   buildProjectBackupJson,
   buildRichHtmlExport,
@@ -287,7 +289,22 @@ export function ExportModal({
             style={{ borderColor: 'var(--border)' }}
           >
             <FileJson size={13} aria-hidden="true" />
-            JSON Backup
+            Web Backup (.json)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadTextFile(
+                buildAndroidBackupJson(project, sections, sources),
+                `${slug}-android.json`,
+                'application/json'
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium cursor-pointer hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--amber-border)', background: 'var(--amber-bg)', color: 'var(--amber)' }}
+          >
+            <Smartphone size={13} aria-hidden="true" />
+            Android Export (.json)
           </button>
         </div>
 
@@ -501,6 +518,25 @@ export function SettingsModal({
             className="w-full rounded border px-2.5 py-1.5 font-mono-meta text-[10.5px]"
             style={{ background: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--muted)' }}
           />
+        </div>
+
+        {/* Companion Android App Link */}
+        <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+          <div className="font-semibold flex items-center gap-1.5">
+            <Smartphone size={13} aria-hidden="true" />
+            Companion Android App
+          </div>
+          <p style={{ color: 'var(--muted)' }}>
+            Exported Android <code>.json</code> backups open directly in the offline-first {APP_CONFIG.APP_NAME} Android app (Room + FTS5 + Share Sheet). Backups exported from Android also import seamlessly below.
+          </p>
+          <a
+            href={activeProject ? `threadmark://open?project=${encodeURIComponent(activeProject.id)}` : 'threadmark://open'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border font-semibold hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--teal-border)', background: 'var(--teal-bg)', color: 'var(--teal)' }}
+          >
+            <Smartphone size={13} aria-hidden="true" />
+            Open in Android App (threadmark://)
+          </a>
         </div>
 
         {/* Optional AI adapter credentials */}

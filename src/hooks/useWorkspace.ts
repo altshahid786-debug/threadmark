@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { APP_CONFIG } from '../config';
+import { parseAndroidBackupToWorkspace, type AndroidBackupPayload } from '../services/exportEngine';
 import { localWorkspaceRepository } from '../services/repository';
 import {
   answerFromSavedSources,
@@ -886,7 +887,32 @@ export function useWorkspace() {
   const importBackupJson = useCallback(
     (jsonText: string) => {
       try {
-        const parsed = JSON.parse(jsonText) as Partial<WorkspaceState>;
+        const parsed = JSON.parse(jsonText) as Partial<WorkspaceState> & Partial<AndroidBackupPayload>;
+
+        // Support single-project Android backup payload (schemaVersion: 1)
+        if (parsed.project && Array.isArray(parsed.sources) && !Array.isArray(parsed.projects)) {
+          const converted = parseAndroidBackupToWorkspace(parsed);
+          if (!converted) {
+            notify('Invalid Android backup JSON payload.');
+            return false;
+          }
+          setState((prev) => {
+            if (!prev) return prev;
+            const otherProjects = prev.projects.filter((p) => p.id !== converted.project.id);
+            const otherSources = prev.sources.filter((s) => s.projectId !== converted.project.id);
+            const otherSections = prev.briefSections.filter((s) => s.projectId !== converted.project.id);
+            return {
+              ...prev,
+              projects: [converted.project, ...otherProjects],
+              sources: [...otherSources, ...converted.sources],
+              briefSections: [...otherSections, ...converted.briefSections],
+              activeProjectId: converted.project.id,
+            };
+          });
+          notify(`Imported "${converted.project.title}" from Android backup.`);
+          return true;
+        }
+
         if (!Array.isArray(parsed.projects) || parsed.projects.length === 0) {
           notify('Invalid backup JSON — missing projects array.');
           return false;

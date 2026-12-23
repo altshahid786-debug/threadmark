@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Threadmark</string>
+    <string name="quick_save_label">Save to Threadmark</string>
+    <string name="shortcut_new_question">New Question</string>
+    <string name="shortcut_paste_link">Paste Link</string>
+    <string name="shortcut_quick_note">Quick Note</string>
+</resources>

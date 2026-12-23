@@ -10,10 +10,12 @@ import {
   verifyCitations,
 } from '../services/researchEngine';
 import {
+  buildAndroidBackupJson,
   buildMarkdownExport,
   buildMatrixCsv,
   buildProjectBackupJson,
   formatCitation,
+  parseAndroidBackupToWorkspace,
 } from '../services/exportEngine';
 
 describe('seedData referential integrity', () => {
@@ -164,5 +166,18 @@ describe('exportEngine', () => {
     const backup = JSON.parse(buildProjectBackupJson(state, proj.id));
     expect(backup.projects).toHaveLength(1);
     expect(backup.sources).toHaveLength(srcs.length);
+
+    const androidPayloadRaw = buildAndroidBackupJson(proj, secs, srcs);
+    const androidPayload = JSON.parse(androidPayloadRaw);
+    expect(androidPayload.schemaVersion).toBe(1);
+    expect(androidPayload.project.mode).toBe('BUYER');
+    expect(androidPayload.sources).toHaveLength(srcs.length);
+
+    const roundtrip = parseAndroidBackupToWorkspace(androidPayload);
+    expect(roundtrip).not.toBeNull();
+    expect(roundtrip!.project.id).toBe(proj.id);
+    expect(roundtrip!.project.mode).toBe('buyer');
+    expect(roundtrip!.sources).toHaveLength(srcs.length);
+    expect(roundtrip!.briefSections).toHaveLength(secs.length);
   });
 });

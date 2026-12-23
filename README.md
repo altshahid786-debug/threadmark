@@ -71,9 +71,30 @@ src/
 - Swap `localWorkspaceRepository` in [src/services/repository.ts](src/services/repository.ts) to connect a cloud database, authentication, or vector search without rewriting UI components.
 - Add an optional OpenAI-compatible API endpoint/key inside **Settings** for custom LLM synthesis.
 
-## Planned Phase 2 Enhancements
+## Native Android Companion App (`android/`)
 
-- Creator **Timeline View** builder
-- Server-side URL readability proxy & OCR pipeline
-- Semantic / vector passage search
-- Full offline service worker caching
+A dedicated **offline-first Kotlin + Jetpack Compose + Material 3** companion app lives in [`android/`](android/) and links directly with the web workspace:
+
+- **Offline-First Storage:** Room (SQLite) + **SQLite FTS5** virtual table (`passages_fts`) + DataStore Preferences + internal snapshot storage via `FileProvider`.
+- **System-Level Capture:** Translucent **Quick-Save Share Sheet** (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`), in-place text selection **`ACTION_PROCESS_TEXT` ("Save to Threadmark")**, `ACTION_VIEW` for `.pdf` / `.md` / `.txt` / `.json`, and launcher app shortcuts (`New Question`, `Paste Link`, `Quick Note`).
+- **Background Queue:** `WorkManager` (`CaptureWorker`) downloads shared URLs when online, strips clutter with Jsoup, and honestly flags paywalls/blocks as `Needs Manual Paste` without discarding the URL.
+- **2 Pre-Seeded Offline Demo Projects** + Quick Inbox ready immediately in Airplane Mode.
+- **Web ↔ Android Bridge:**
+  - Deep links: `threadmark://open?project=<id>` and `https://altshahid786-debug.github.io/threadmark` (button inside Web **Settings → Companion Android App**).
+  - Bidirectional JSON v1 backups (`ThreadmarkBackupPayload`): Web **Export → Android Export (.json)** imports directly on Android, and Android **Export → JSON Backup** imports directly into Web **Settings → Import Backup (.json)**.
+
+### Build Android Locally
+
+```bash
+cd android
+gradle testDebugUnitTest assembleDebug
+# Debug APK output: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Requires JDK 17/21, Gradle 8.8 (or Android Studio Ladybug+), and Android SDK API 35. Automated builds & APK artifacts run via [.github/workflows/android-build.yml](.github/workflows/android-build.yml).
+
+## Completed Phase 2 Features (Web) & Next Android V2 Extensions
+
+- **Shipped on Web:** Creator **Timeline View** builder (chronological beats & fact-check pills in `Conflicts & Gaps` when `mode === 'creator'`), plus bidirectional **Web ↔ Android** backup & deep-link bridge.
+- **Next Android V2 extensions:** Native `PdfRenderer` text extraction, ML Kit on-device screenshot OCR, `MediaRecorder` voice notes, Jetpack Glance widget, Quick Settings Tile, and tablet multi-pane `NavigableListDetailPaneScaffold`.
+

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_question"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_question">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="threadmark://open?action=new_question"
+            android:targetPackage="com.threadmark.app"
+            android:targetClass="com.threadmark.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="paste_link"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_paste_link">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="threadmark://open?action=capture"
+            android:targetPackage="com.threadmark.app"
+            android:targetClass="com.threadmark.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_quick_note">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="threadmark://open?action=note"
+            android:targetPackage="com.threadmark.app"
+            android:targetClass="com.threadmark.app.MainActivity" />
+    </shortcut>
+</shortcuts>
