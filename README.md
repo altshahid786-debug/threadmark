@@ -4,6 +4,9 @@
 
 Runs **100% locally in your browser** out of the box (IndexedDB with `localStorage` fallback) — zero signup walls, zero setup friction, and ready to use on Day 1 with two complete demo projects.
 
+- **Live Web App:** https://altshahid786-debug.github.io/threadmark/
+- **Android APK Download (v1.0.0):** https://github.com/altshahid786-debug/threadmark/releases/download/v1.0.0/threadmark-v1.0.0-debug.apk ([All Releases](https://github.com/altshahid786-debug/threadmark/releases))
+
 ---
 
 ## Core Features
