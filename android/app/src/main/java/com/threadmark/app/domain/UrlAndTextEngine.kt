@@ -199,8 +199,11 @@ object UrlAndTextEngine {
         val ranked = passages.mapNotNull { p ->
             val src = sourcesById[p.sourceId] ?: return@mapNotNull null
             val hay = "${src.title} ${p.text}".lowercase()
-            val score = terms.sumOf { t -> if (t in hay) (if (t.length >= 5) 3 else 2) else 0 } +
-                if (p.isStarred && terms.any { it in hay }) 1 else 0
+            var score = 0
+            for (t in terms) {
+                if (t in hay) score += if (t.length >= 5) 3 else 2
+            }
+            if (p.isStarred && terms.any { it in hay }) score += 1
             if (score > 0) Triple(p, src, score) else null
         }.sortedByDescending { it.third }
 
